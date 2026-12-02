@@ -1,0 +1,48 @@
+services:
+  backend:
+    image: storex-backend:v2
+    build: ./backend
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/storex_db
+      - SPRING_DATASOURCE_USERNAME=admin
+      - SPRING_DATASOURCE_PASSWORD=admin
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+    depends_on:
+      # FIX: wait until postgres and redis are *healthy*, not just "started"
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:13
+    environment:
+      - POSTGRES_DB=storex_db
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=admin
+    volumes:
+      # FIX: keep database files in a named volume so data survives `down` / `up`
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # FIX: healthy only when PostgreSQL accepts connections to storex_db
+      test: ["CMD-SHELL", "pg_isready -U admin -d storex_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:alpine
+    healthcheck:
+      # FIX: healthy only when Redis answers PING with PONG
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  postgres_data:
